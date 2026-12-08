@@ -495,6 +495,53 @@
             </div>
         </section>
 
+        <!-- Player-only Embed -->
+        <section class="section" id="player-only-embed">
+            <h2>Player-only Embed</h2>
+            <p>Embeds just the video player, with no transcript or page around it, using <a href="https://www.mux.com/docs/guides/player-mux-com-reference">Mux's hosted player</a>. It is available only for published media: a story shared publicly (the Share Publicly dialog offers the code) or a clip shared publicly (the <a href="index.html#clips">clips API</a> returns it as <code>embedUrl</code> and <code>embedHtml</code>).</p>
+
+            <div class="code-block">
+                <code>&lt;iframe src="https://player.mux.com/{playbackId}?metadata-video-title=Moving+to+Boston" title="Moving to Boston" style="width:100%;aspect-ratio:16/9;border:0" allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen&gt;&lt;/iframe&gt;</code>
+            </div>
+
+            <h3>Player Parameters</h3>
+            <p>Add these to the player URL (see the <a href="https://www.mux.com/docs/guides/player-mux-com-reference">player.mux.com reference</a> for more):</p>
+
+            <div class="parameter-grid">
+                <div class="parameter-card">
+                    <h4>start-time</h4>
+                    <p>Start playback at this many seconds</p>
+                    <code>?start-time=30</code>
+                </div>
+
+                <div class="parameter-card">
+                    <h4>autoplay + muted</h4>
+                    <p>Play on load; browsers only allow muted autoplay</p>
+                    <code>?autoplay=true&amp;muted=true</code>
+                </div>
+
+                <div class="parameter-card">
+                    <h4>metadata-video-title</h4>
+                    <p>Title shown in the player</p>
+                    <code>?metadata-video-title=My+Title</code>
+                    <small>(default: the story or clip title)</small>
+                </div>
+            </div>
+
+            <h3>Example with Parameters</h3>
+            <p>Start at 30 seconds and autoplay muted:</p>
+            <div class="code-block">
+                <code>&lt;iframe src="https://player.mux.com/{playbackId}?metadata-video-title=Moving+to+Boston&amp;start-time=30&amp;autoplay=true&amp;muted=true" title="Moving to Boston" style="width:100%;aspect-ratio:16/9;border:0" allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen&gt;&lt;/iframe&gt;</code>
+            </div>
+
+            <div class="note">
+                <span class="note-icon">⚠️</span>
+                <div>
+                    <strong>Unpublishing stops the embed.</strong> When a story or clip stops being shared publicly, its public media is deleted and the player stops playing. Sharing it again creates a new player URL, so update your page with the new code.
+                </div>
+            </div>
+        </section>
+
         <!-- Testimonial Capture Embed -->
 
         <!--<section class="section">
