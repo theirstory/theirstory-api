@@ -246,6 +246,13 @@
         <li><a href="#current-user">Current user information</a></li>
         <li><a href="#projects">Projects</a></li>
         <li><a href="#organization">Organization</a></li>
+        <li><a href="#folders">Folders</a>
+          <ul>
+            <li><a href="#folder-access">Who can see what</a></li>
+            <li><a href="#list-folders">List folders in a project</a></li>
+            <li><a href="#folder-stories">List stories in a folder</a></li>
+          </ul>
+        </li>
         <li><a href="#stories">Stories</a>
           <ul>
             <li><a href="#custom-metadata">Custom metadata</a></li>
@@ -253,8 +260,24 @@
             <li><a href="#transcript-html">Get story transcript HTML</a></li>
           </ul>
         </li>
+        <li><a href="#clips">Clips</a>
+          <ul>
+            <li><a href="#list-clips">List a story's clips</a></li>
+            <li><a href="#get-clip">Get a clip</a></li>
+          </ul>
+        </li>
+        <li><a href="#supplemental-files">Supplemental files</a>
+          <ul>
+            <li><a href="#list-files">List a story's files</a></li>
+            <li><a href="#get-file">Get a file</a></li>
+          </ul>
+        </li>
         <li><a href="#groups">Groups</a></li>
-        <li><a href="#publishing">Publishing</a></li>
+        <li><a href="#publishing">Publishing</a>
+          <ul>
+            <li><a href="#player-only-embed">Player-only embed</a></li>
+          </ul>
+        </li>
       </ul>
     </li>
     <li><a href="#error-handling">Error handling</a></li>
@@ -271,7 +294,7 @@
 
 <h2 id="overview">Overview</h2>
 
-<p>TheirStory provides a web-based interviewing and storytelling platform that helps families and organizations collect and make accessible audiovisual oral histories. This guide details how to interact with the TheirStory HTTP API to authenticate, read user and organization data, and access stories, transcripts, and published media.</p>
+<p>TheirStory provides a web-based interviewing and storytelling platform that helps families and organizations collect and make accessible audiovisual oral histories. This guide details how to interact with the TheirStory HTTP API to authenticate, read user and organization data, and access folders, stories, transcripts, clips, supplemental files, and published media.</p>
 
 <p>This document covers the read API. Write operations (creating projects, uploading recordings, editing stories) are not yet publicly documented; contact us if you need them.</p>
 
@@ -372,7 +395,7 @@
 
 <h3 id="pagination">Pagination</h3>
 
-<p>Only <a href="#stories"><code>GET /stories</code></a> currently supports pagination, via <code>page</code> and <code>pageSize</code> query parameters. Other list endpoints (<code>/projects</code>, <code>/organization</code>) return all records the caller has access to. If you expect a large number of records, please contact us before integrating so we can advise.</p>
+<p><a href="#stories"><code>GET /stories</code></a>, <a href="#folder-stories"><code>GET /folders/{folderId}/stories</code></a> and <a href="#list-clips"><code>GET /stories/{storyId}/clips/v2</code></a> support pagination, via <code>page</code> and <code>pageSize</code> query parameters. Other list endpoints (<code>/projects</code>, <code>/organization</code>, <code>/projects/{projectId}/folders</code>, <code>/stories/{storyId}/files</code>) return all records the caller has access to. If you expect a large number of records, please contact us before integrating so we can advise.</p>
 
 <h2 id="api-endpoints">API endpoints</h2>
 
@@ -796,6 +819,169 @@ Authorization: &lt;jwt&gt;</code></pre>
   ]
 }</code></pre>
 
+<h3 id="folders">Folders</h3>
+
+<p>Folders group stories inside a project. Every project has one default folder; users can create more and share them with other project members.</p>
+
+<h4 id="folder-access">Who can see what</h4>
+
+<ul>
+  <li><strong>Project managers and organization managers</strong> see every folder in the project and every story in it.</li>
+  <li><strong>Members and viewers</strong> see the project's default folder, folders they created, and folders shared with them. Other folders are left out of the folder list, and their stories are not readable.</li>
+  <li>A folder the caller can't see is omitted from <code>GET /projects/{projectId}/folders</code>. A folder that doesn't exist returns <code>404</code>; an existing folder the caller can't open returns <code>403</code> from <code>GET /folders/{folderId}/stories</code>.</li>
+</ul>
+
+<p>The same rule decides which <a href="#clips">clips</a> and <a href="#supplemental-files">supplemental files</a> a caller can read: a clip or file is visible exactly when its story is.</p>
+
+<h4 id="list-folders">List folders in a project</h4>
+
+<p>Retrieves the folders in a project that the authenticated user can see, sorted by name. Not paginated.</p>
+
+<div class="endpoint"><span class="method">GET</span>/projects/{projectId}/folders</div>
+
+<h5>Path parameters</h5>
+
+<table>
+  <thead>
+    <tr><th>Parameter</th><th>Description</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>projectId</code></td><td>The project's <code>_id</code> (see <a href="#projects">Projects</a>).</td></tr>
+  </tbody>
+</table>
+
+<h5>Response fields</h5>
+
+<p>An array of folder objects:</p>
+
+<table>
+  <thead>
+    <tr><th>Field</th><th>Type</th><th>Description</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>_id</code></td><td>string</td><td>Unique identifier for the folder.</td></tr>
+    <tr><td><code>name</code></td><td>string</td><td>Folder name.</td></tr>
+    <tr><td><code>description</code></td><td>string</td><td>Folder description. May be absent.</td></tr>
+    <tr><td><code>creator</code></td><td>string</td><td>User ID of the folder's creator.</td></tr>
+    <tr><td><code>creatorName</code></td><td>string</td><td>Creator's full name; empty if the account no longer exists.</td></tr>
+    <tr><td><code>created_at</code></td><td>string</td><td>When the folder was created (ISO 8601).</td></tr>
+    <tr><td><code>defaultFolderForProject</code></td><td>boolean</td><td>Whether this is the project's default folder.</td></tr>
+    <tr><td><code>numberOfStories</code></td><td>number</td><td>Recordings in the folder (stories with media, or a call that has started recording).</td></tr>
+  </tbody>
+</table>
+
+<h5>Example request</h5>
+
+<pre><code>curl -H "Authorization: $TS_TOKEN" \
+  "https://node.theirstory.io/projects/proj123456789/folders"</code></pre>
+
+<h5>Example response</h5>
+
+<pre><code>[
+  {
+    "_id": "fold000000001",
+    "name": "Community Archives",
+    "description": "",
+    "creator": "user987654321",
+    "creatorName": "Jane Smith",
+    "created_at": "2024-01-15T14:26:14.120Z",
+    "defaultFolderForProject": true,
+    "numberOfStories": 18
+  },
+  {
+    "_id": "fold123456789",
+    "name": "Senior Interviews",
+    "description": "Interviews recorded at the senior center",
+    "creator": "user987654321",
+    "creatorName": "Jane Smith",
+    "created_at": "2024-01-20T12:57:05.461Z",
+    "defaultFolderForProject": false,
+    "numberOfStories": 6
+  }
+]</code></pre>
+
+<h4 id="folder-stories">List stories in a folder</h4>
+
+<p>Retrieves the stories (recordings) in a folder, with pagination, search and filters.</p>
+
+<div class="endpoint"><span class="method">GET</span>/folders/{folderId}/stories?page={page}&amp;pageSize={pageSize}</div>
+
+<h5>Path parameters</h5>
+
+<table>
+  <thead>
+    <tr><th>Parameter</th><th>Description</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>folderId</code></td><td>The folder's <code>_id</code>.</td></tr>
+  </tbody>
+</table>
+
+<h5>Query parameters</h5>
+
+<table>
+  <thead>
+    <tr><th>Parameter</th><th>Required</th><th>Default</th><th>Description</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>page</code></td><td>no</td><td><code>1</code></td><td>Page number (1-indexed).</td></tr>
+    <tr><td><code>pageSize</code></td><td>yes</td><td>&mdash;</td><td>Items per page. Always send it.</td></tr>
+    <tr><td><code>search</code></td><td>no</td><td>&mdash;</td><td>Matches story titles, descriptions and transcripts.</td></tr>
+    <tr><td><code>sort</code></td><td>no</td><td>&mdash;</td><td>Story field to sort by (for example <code>title</code>).</td></tr>
+    <tr><td><code>direction</code></td><td>no</td><td><code>asc</code></td><td><code>asc</code> or <code>desc</code>; used with <code>sort</code>.</td></tr>
+    <tr><td><code>enriched</code></td><td>no</td><td><code>false</code></td><td>With <code>search</code>, <code>true</code> returns one item per transcript excerpt that matches.</td></tr>
+  </tbody>
+</table>
+
+<p>Optional filters narrow the list further: <code>sessionType</code> (<code>interview</code>, <code>testimonial</code>), <code>transcriptStatus</code> (<code>has_transcript</code>, <code>no_transcript</code>), <code>releaseForms</code> (<code>has_release</code>, <code>no_release</code>), <code>duration</code> (<code>under_15</code>, <code>15_to_30</code>, <code>30_to_60</code>, <code>over_60</code> minutes), <code>tags</code> and <code>participants</code> (comma-separated or JSON array), and <code>creationDateStart</code> / <code>creationDateEnd</code> (dates).</p>
+
+<h5>Response fields</h5>
+
+<table>
+  <thead>
+    <tr><th>Field</th><th>Type</th><th>Description</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>page</code></td><td>number</td><td>Current page number.</td></tr>
+    <tr><td><code>pageSize</code></td><td>number</td><td>Items per page.</td></tr>
+    <tr><td><code>total</code></td><td>number</td><td>Total stories matching the request.</td></tr>
+    <tr><td><code>items</code></td><td>array</td><td>Story objects on this page; see below.</td></tr>
+    <tr><td><code>storiesCount</code></td><td>number</td><td>Stories on this page (before <code>enriched</code> excerpts are expanded).</td></tr>
+    <tr><td><code>matches</code></td><td>number</td><td>Total search matches across the items on this page.</td></tr>
+  </tbody>
+</table>
+
+<p>Each story object has the same shape as the items of <a href="#stories"><code>GET /stories</code></a>, plus <code>currentUserProjectRole</code> (the caller's role in the project: <code>project_manager</code>, <code>member</code>, <code>user</code> or <code>view_only</code>; organization managers get <code>project_manager</code>) and <code>researchPortals</code> (portals the story is published in).</p>
+
+<h5>Example request</h5>
+
+<pre><code>curl -H "Authorization: $TS_TOKEN" \
+  "https://node.theirstory.io/folders/fold123456789/stories?page=1&amp;pageSize=15&amp;search=harbor"</code></pre>
+
+<h5>Example response (abbreviated)</h5>
+
+<pre><code>{
+  "page": 1,
+  "pageSize": 15,
+  "total": 6,
+  "items": [
+    {
+      "_id": "def456ghi789jkl012",
+      "title": "Example Recording",
+      "record_date": "2025-01-27T16:44:51.289Z",
+      "duration": 107,
+      "currentUserProjectRole": "member",
+      "researchPortals": []
+    }
+  ],
+  "storiesCount": 1,
+  "matches": 1
+}</code></pre>
+
+<blockquote class="note">
+  <p><strong>MCP:</strong> the <code>list_folders</code> tool and <code>list_stories</code> with <code>folder_id</code> return the same data and follow the same access rules, with <code>id</code> instead of <code>_id</code>. Inside a portal, <code>list_folders</code> returns an empty list.</p>
+</blockquote>
+
 <h3 id="stories">Stories</h3>
 
 <p>Retrieves stories (recordings) accessible to the authenticated user, with pagination.</p>
@@ -1014,6 +1200,327 @@ Authorization: &lt;jwt&gt;</code></pre>
   &lt;/section&gt;
 &lt;/article&gt;</code></pre>
 
+<h3 id="clips">Clips</h3>
+
+<p>Clips are excerpts of a story, defined by a start and end time. A caller can read a story's clips whenever they can read the story (see <a href="#folder-access">Who can see what</a>); a story the caller can't read returns <code>403</code>. Times (<code>start</code>, <code>end</code>, <code>duration</code>) are in seconds from the start of the story.</p>
+
+<h4 id="list-clips">List a story's clips</h4>
+
+<p>Retrieves a story's clips, newest first, with pagination.</p>
+
+<div class="endpoint"><span class="method">GET</span>/stories/{storyId}/clips/v2?page={page}&amp;pageSize={pageSize}</div>
+
+<h5>Path parameters</h5>
+
+<table>
+  <thead>
+    <tr><th>Parameter</th><th>Description</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>storyId</code></td><td>The unique identifier of the story.</td></tr>
+  </tbody>
+</table>
+
+<h5>Query parameters</h5>
+
+<table>
+  <thead>
+    <tr><th>Parameter</th><th>Required</th><th>Default</th><th>Description</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>page</code></td><td>no</td><td><code>1</code></td><td>Page number (1-indexed). Must be a positive integer, otherwise <code>400</code>.</td></tr>
+    <tr><td><code>pageSize</code></td><td>no</td><td><code>15</code></td><td>Items per page, at most <code>100</code> (larger values are capped). Must be a positive integer, otherwise <code>400</code>.</td></tr>
+  </tbody>
+</table>
+
+<h5>Response fields</h5>
+
+<table>
+  <thead>
+    <tr><th>Field</th><th>Type</th><th>Description</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>page</code></td><td>number</td><td>Current page number.</td></tr>
+    <tr><td><code>pageSize</code></td><td>number</td><td>Items per page (after capping).</td></tr>
+    <tr><td><code>total</code></td><td>number</td><td>Total clips on the story.</td></tr>
+    <tr><td><code>items</code></td><td>array</td><td>Clip objects on this page; see below.</td></tr>
+  </tbody>
+</table>
+
+<p>Each clip object contains:</p>
+
+<table>
+  <thead>
+    <tr><th>Field</th><th>Type</th><th>Description</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>_id</code></td><td>string</td><td>Unique identifier for the clip.</td></tr>
+    <tr><td><code>storyId</code></td><td>string</td><td>Story the clip was cut from.</td></tr>
+    <tr><td><code>title</code></td><td>string</td><td>Clip title.</td></tr>
+    <tr><td><code>description</code></td><td>string</td><td>Clip description.</td></tr>
+    <tr><td><code>tags</code></td><td>string</td><td>Tags as entered on the clip (a single string).</td></tr>
+    <tr><td><code>start</code></td><td>number | null</td><td>Start time in seconds.</td></tr>
+    <tr><td><code>end</code></td><td>number | null</td><td>End time in seconds.</td></tr>
+    <tr><td><code>duration</code></td><td>number | null</td><td>Length in seconds.</td></tr>
+    <tr><td><code>created_at</code></td><td>string</td><td>When the clip was created (ISO 8601).</td></tr>
+    <tr><td><code>creatorName</code></td><td>string</td><td>Full name of the clip's creator; empty if the account no longer exists.</td></tr>
+    <tr><td><code>shareUrl</code></td><td>string | null</td><td>Public clip page. <code>null</code> unless the clip is shared publicly.</td></tr>
+    <tr><td><code>embedUrl</code></td><td>string | null</td><td>Player-only embed URL. <code>null</code> unless the clip is shared publicly. See <a href="#player-only-embed">Player-only embed</a>.</td></tr>
+    <tr><td><code>embedHtml</code></td><td>string | null</td><td>Ready-to-paste <code>&lt;iframe&gt;</code> for <code>embedUrl</code>. <code>null</code> unless the clip is shared publicly.</td></tr>
+  </tbody>
+</table>
+
+<h5>Example request</h5>
+
+<pre><code>curl -H "Authorization: $TS_TOKEN" \
+  "https://node.theirstory.io/stories/def456ghi789jkl012/clips/v2?page=1&amp;pageSize=15"</code></pre>
+
+<h5>Example response</h5>
+
+<pre><code>{
+  "page": 1,
+  "pageSize": 15,
+  "total": 2,
+  "items": [
+    {
+      "_id": "clip123456789",
+      "storyId": "def456ghi789jkl012",
+      "title": "Moving to Boston",
+      "description": "Arriving at the harbor in 1962",
+      "tags": "immigration, family",
+      "start": 61.2,
+      "end": 94.8,
+      "duration": 33.6,
+      "created_at": "2025-02-03T10:12:44.512Z",
+      "creatorName": "Jane Smith",
+      "shareUrl": "https://share.theirstory.io/clip/clip123456789",
+      "embedUrl": "https://player.mux.com/a1B2c3D4e5F6g7H8i9J0?metadata-video-title=Moving+to+Boston",
+      "embedHtml": "&lt;iframe src=\"https://player.mux.com/a1B2c3D4e5F6g7H8i9J0?metadata-video-title=Moving+to+Boston\" title=\"Moving to Boston\" style=\"width:100%;aspect-ratio:16/9;border:0\" allow=\"accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture; fullscreen\" allowfullscreen&gt;&lt;/iframe&gt;"
+    },
+    {
+      "_id": "clip987654321",
+      "storyId": "def456ghi789jkl012",
+      "title": "First job",
+      "description": "",
+      "tags": "",
+      "start": 12,
+      "end": 40.5,
+      "duration": 28.5,
+      "created_at": "2025-02-01T09:00:10.004Z",
+      "creatorName": "Jane Smith",
+      "shareUrl": null,
+      "embedUrl": null,
+      "embedHtml": null
+    }
+  ]
+}</code></pre>
+
+<h4 id="get-clip">Get a clip</h4>
+
+<p>Retrieves one clip with its transcript and media links.</p>
+
+<div class="endpoint"><span class="method">GET</span>/stories/{storyId}/clips/v2/{clipId}</div>
+
+<h5>Path parameters</h5>
+
+<table>
+  <thead>
+    <tr><th>Parameter</th><th>Description</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>storyId</code></td><td>The unique identifier of the story.</td></tr>
+    <tr><td><code>clipId</code></td><td>The clip's <code>_id</code>. A clip that doesn't exist or belongs to another story returns <code>404</code>.</td></tr>
+  </tbody>
+</table>
+
+<h5>Response fields</h5>
+
+<p>All fields of a clip object (above), plus:</p>
+
+<table>
+  <thead>
+    <tr><th>Field</th><th>Type</th><th>Description</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>transcript</code></td><td>object | null</td><td>The story's transcript cut to the clip: <code>words</code> that fall inside <code>start</code>&ndash;<code>end</code> and <code>paragraphs</code> that overlap it, with the same entry shapes as the <a href="#transcript-json">transcript JSON</a> (times are story times, in seconds). <code>null</code> if the story has no transcript.</td></tr>
+    <tr><td><code>transcriptText</code></td><td>string</td><td>Plain-text transcript saved with the clip; empty if none.</td></tr>
+    <tr><td><code>videoURL</code></td><td>string | null</td><td>Signed link to the clip's video. <code>null</code> until the clip's media has been generated.</td></tr>
+    <tr><td><code>audioURL</code></td><td>string | null</td><td>Signed link to the clip's audio. <code>null</code> until generated.</td></tr>
+    <tr><td><code>thumbnailURL</code></td><td>string | null</td><td>Signed link to the clip's thumbnail. <code>null</code> until generated.</td></tr>
+  </tbody>
+</table>
+
+<blockquote class="warn">
+  <p><strong><code>videoURL</code>, <code>audioURL</code> and <code>thumbnailURL</code> are signed and expire after 1 week.</strong> Don't store them; re-request the clip to get fresh links. For a stable public link use <code>shareUrl</code> or <code>embedUrl</code>.</p>
+</blockquote>
+
+<h5>Example request</h5>
+
+<pre><code>curl -H "Authorization: $TS_TOKEN" \
+  "https://node.theirstory.io/stories/def456ghi789jkl012/clips/v2/clip123456789"</code></pre>
+
+<h5>Example response (abbreviated)</h5>
+
+<pre><code>{
+  "_id": "clip123456789",
+  "storyId": "def456ghi789jkl012",
+  "title": "Moving to Boston",
+  "description": "Arriving at the harbor in 1962",
+  "tags": "immigration, family",
+  "start": 61.2,
+  "end": 94.8,
+  "duration": 33.6,
+  "created_at": "2025-02-03T10:12:44.512Z",
+  "creatorName": "Jane Smith",
+  "shareUrl": "https://share.theirstory.io/clip/clip123456789",
+  "embedUrl": "https://player.mux.com/a1B2c3D4e5F6g7H8i9J0?metadata-video-title=Moving+to+Boston",
+  "embedHtml": "&lt;iframe src=\"https://player.mux.com/a1B2c3D4e5F6g7H8i9J0?metadata-video-title=Moving+to+Boston\" ...&gt;&lt;/iframe&gt;",
+  "transcript": {
+    "words": [
+      { "start": 61.3, "end": 61.62, "text": "We" },
+      { "start": 61.62, "end": 61.9, "text": "arrived" }
+    ],
+    "paragraphs": [
+      { "start": 58.4, "end": 97.1, "speaker": "SPEAKER_S1" }
+    ]
+  },
+  "transcriptText": "We arrived at the harbor in the spring of 1962...",
+  "videoURL": "https://example.s3.amazonaws.com/clips/clip123456789/clip.mp4?token=example",
+  "audioURL": "https://example.s3.amazonaws.com/clips/clip123456789/clip.m4a?token=example",
+  "thumbnailURL": "https://example.s3.amazonaws.com/clips/clip123456789/thumb.jpg?token=example"
+}</code></pre>
+
+<blockquote class="note">
+  <p><strong>MCP:</strong> the <code>list_clips</code> and <code>get_clip</code> tools return the same data and follow the same access rules, with <code>id</code> instead of <code>_id</code>. Media links from MCP expire after 2 hours and need the <code>media</code> scope on the token.</p>
+</blockquote>
+
+<h3 id="supplemental-files">Supplemental files</h3>
+
+<p>Supplemental files are documents and images attached to a story, such as release forms, photos or letters. A caller can read a story's files whenever they can read the story (see <a href="#folder-access">Who can see what</a>); a story the caller can't read returns <code>403</code>. Neither endpoint is paginated.</p>
+
+<h4 id="list-files">List a story's files</h4>
+
+<p>Retrieves a story's files, newest first. If the same stored file was attached more than once, only the newest entry is returned.</p>
+
+<div class="endpoint"><span class="method">GET</span>/stories/{storyId}/files</div>
+
+<h5>Path parameters</h5>
+
+<table>
+  <thead>
+    <tr><th>Parameter</th><th>Description</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>storyId</code></td><td>The unique identifier of the story.</td></tr>
+  </tbody>
+</table>
+
+<h5>Response fields</h5>
+
+<table>
+  <thead>
+    <tr><th>Field</th><th>Type</th><th>Description</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>total</code></td><td>number</td><td>Number of files.</td></tr>
+    <tr><td><code>items</code></td><td>array</td><td>File objects; see below.</td></tr>
+  </tbody>
+</table>
+
+<p>Each file object contains:</p>
+
+<table>
+  <thead>
+    <tr><th>Field</th><th>Type</th><th>Description</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>_id</code></td><td>string</td><td>Unique identifier for the file.</td></tr>
+    <tr><td><code>storyId</code></td><td>string</td><td>Story the file is attached to.</td></tr>
+    <tr><td><code>title</code></td><td>string</td><td>File name, without extension.</td></tr>
+    <tr><td><code>fileType</code></td><td>string</td><td>File extension (e.g. <code>pdf</code>, <code>jpg</code>).</td></tr>
+    <tr><td><code>description</code></td><td>string</td><td>Description; empty if none.</td></tr>
+    <tr><td><code>altText</code></td><td>string</td><td>Alt text for images; empty if none.</td></tr>
+    <tr><td><code>credit</code></td><td>string</td><td>Credit line; empty if none.</td></tr>
+    <tr><td><code>created_at</code></td><td>string</td><td>When the file was uploaded (ISO 8601).</td></tr>
+    <tr><td><code>creatorName</code></td><td>string</td><td>Uploader's full name; empty if the account no longer exists. No other uploader account data is returned.</td></tr>
+    <tr><td><code>release_form</code></td><td>boolean</td><td>Whether the file is marked as a release form.</td></tr>
+    <tr><td><code>isImage</code></td><td>boolean</td><td>Whether the file type is an image.</td></tr>
+    <tr><td><code>downloadURL</code></td><td>string | null</td><td>Signed download link (the browser saves it as a file). <code>null</code> if no stored file.</td></tr>
+  </tbody>
+</table>
+
+<blockquote class="warn">
+  <p><strong><code>downloadURL</code> is signed and expires after 1 week.</strong> Don't store or share it; re-request the file to get a fresh link.</p>
+</blockquote>
+
+<h5>Example request</h5>
+
+<pre><code>curl -H "Authorization: $TS_TOKEN" \
+  "https://node.theirstory.io/stories/def456ghi789jkl012/files"</code></pre>
+
+<h5>Example response</h5>
+
+<pre><code>{
+  "total": 2,
+  "items": [
+    {
+      "_id": "file123456789",
+      "storyId": "def456ghi789jkl012",
+      "title": "release-form-signed",
+      "fileType": "pdf",
+      "description": "Signed release",
+      "altText": "",
+      "credit": "",
+      "created_at": "2025-02-04T15:20:01.733Z",
+      "creatorName": "Jane Smith",
+      "release_form": true,
+      "isImage": false,
+      "downloadURL": "https://example.s3.amazonaws.com/files/file123456789/release-form-signed.pdf?token=example"
+    },
+    {
+      "_id": "file987654321",
+      "storyId": "def456ghi789jkl012",
+      "title": "harbor-1962",
+      "fileType": "jpg",
+      "description": "The family at the harbor",
+      "altText": "Four people standing on a pier",
+      "credit": "Doe family collection",
+      "created_at": "2025-02-02T11:05:47.190Z",
+      "creatorName": "John Doe",
+      "release_form": false,
+      "isImage": true,
+      "downloadURL": "https://example.s3.amazonaws.com/files/file987654321/harbor-1962.jpg?token=example"
+    }
+  ]
+}</code></pre>
+
+<h4 id="get-file">Get a file</h4>
+
+<p>Retrieves one file. The response is a single file object (above).</p>
+
+<div class="endpoint"><span class="method">GET</span>/stories/{storyId}/files/{fileId}</div>
+
+<h5>Path parameters</h5>
+
+<table>
+  <thead>
+    <tr><th>Parameter</th><th>Description</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>storyId</code></td><td>The unique identifier of the story.</td></tr>
+    <tr><td><code>fileId</code></td><td>The file's <code>_id</code>. A file that doesn't exist or belongs to another story returns <code>404</code>.</td></tr>
+  </tbody>
+</table>
+
+<h5>Example request</h5>
+
+<pre><code>curl -H "Authorization: $TS_TOKEN" \
+  "https://node.theirstory.io/stories/def456ghi789jkl012/files/file123456789"</code></pre>
+
+<blockquote class="note">
+  <p><strong>MCP:</strong> the <code>list_story_files</code> and <code>get_file_link</code> tools return the same data and follow the same access rules, with <code>id</code> instead of <code>_id</code>. Download links from MCP expire after 2 hours and need the <code>media</code> scope on the token.</p>
+</blockquote>
+
 <h3 id="groups">Groups</h3>
 
 <blockquote class="note">
@@ -1083,6 +1590,44 @@ if (!response.ok) {
 }
 
 const { url } = await response.json();</code></pre>
+
+<h4 id="player-only-embed">Player-only embed</h4>
+
+<p>A player-only embed shows just the video player, with no transcript or page around it. It uses <a href="https://www.mux.com/docs/guides/player-mux-com-reference">Mux's hosted player</a> (<code>https://player.mux.com/{playbackId}</code>) and is available only for published media:</p>
+
+<ul>
+  <li><strong>Stories:</strong> once the story is shared publicly (<em>Share Publicly</em> in the app). The share dialog offers the player-only embed code.</li>
+  <li><strong>Clips:</strong> once the clip is shared publicly. The <a href="#clips">clips endpoints</a> return it as <code>embedUrl</code> and <code>embedHtml</code>; both are <code>null</code> otherwise.</li>
+</ul>
+
+<p><code>embedUrl</code> is the player URL. <code>embedHtml</code> is a ready-to-paste, responsive <code>&lt;iframe&gt;</code> for it:</p>
+
+<pre><code>&lt;iframe src="https://player.mux.com/a1B2c3D4e5F6g7H8i9J0?metadata-video-title=Moving+to+Boston" title="Moving to Boston" style="width:100%;aspect-ratio:16/9;border:0" allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen&gt;&lt;/iframe&gt;</code></pre>
+
+<h5>Optional URL parameters</h5>
+
+<p>Add these to <code>embedUrl</code> (or the <code>src</code> in <code>embedHtml</code>). See Mux's <a href="https://www.mux.com/docs/guides/player-mux-com-reference">player.mux.com reference</a> for the full list.</p>
+
+<table>
+  <thead>
+    <tr><th>Parameter</th><th>Example</th><th>Description</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>start-time</code></td><td><code>start-time=30</code></td><td>Start playback at this many seconds.</td></tr>
+    <tr><td><code>autoplay</code> + <code>muted</code></td><td><code>autoplay=true&amp;muted=true</code></td><td>Start playing on load. Browsers only allow autoplay when muted, so send both.</td></tr>
+    <tr><td><code>metadata-video-title</code></td><td><code>metadata-video-title=Moving+to+Boston</code></td><td>Title shown in the player. Already set to the story or clip title.</td></tr>
+  </tbody>
+</table>
+
+<blockquote class="note">
+  <p><strong>Unpublishing stops the embed.</strong> When a story or clip stops being shared publicly, its public media is deleted and every player-only embed of it stops playing. Sharing it again creates a new <code>embedUrl</code>; update your pages with the new code.</p>
+</blockquote>
+
+<blockquote class="note">
+  <p><strong>MCP:</strong> the <code>get_public_links</code> tool returns <code>embedUrl</code> and <code>embedHtml</code> for a publicly shared story (<code>null</code> otherwise); <code>list_clips</code> and <code>get_clip</code> return them for clips.</p>
+</blockquote>
+
+<p>See <a href="iframe-examples.html#player-only-embed">iframe-examples.html</a> for more embed examples.</p>
 
 <h2 id="error-handling">Error handling</h2>
 
