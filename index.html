@@ -1331,7 +1331,7 @@ const { url } = await response.json();</code></pre>
 
 <ul>
   <li><strong>Per visitor:</strong> 30 requests a minute from each visitor IP address, per key. One busy visitor can't use up your key's daily allowance for everyone else: requests over this limit don't count toward the daily cap.</li>
-  <li><strong>Per key:</strong> a daily cap on all requests with the key, 50,000 by default, reset at midnight UTC. Contact us if your site needs a higher cap.</li>
+  <li><strong>Per key:</strong> each key also has a daily cap on all its requests, reset at midnight UTC. Contact us if you need more.</li>
 </ul>
 
 <p>Every request with a valid key counts, including those that return <code>400</code>. A request over either limit returns <code>429 rate_limited</code> with a <code>Retry-After</code> header. Separately, an address that sends more than 20 requests with invalid keys in a minute gets <code>429 rate_limited</code> until the minute is over.</p>
@@ -1343,7 +1343,7 @@ const { url } = await response.json();</code></pre>
     <tr><th>Header</th><th>Example</th><th>Description</th></tr>
   </thead>
   <tbody>
-    <tr><td><code>RateLimit-Policy</code></td><td><code>30;w=60, 50000;w=86400</code></td><td>The key's limits: requests per window, with the window in seconds.</td></tr>
+    <tr><td><code>RateLimit-Policy</code></td><td><code>30;w=60, {daily-cap};w=86400</code></td><td>The key's limits: requests per window, with the window in seconds. The second entry is the key's daily cap.</td></tr>
     <tr><td><code>RateLimit</code></td><td><code>limit=30, remaining=29, reset=42</code></td><td>The limit closest to running out: its size, requests left, and seconds until it resets.</td></tr>
     <tr><td><code>X-RateLimit-Limit</code></td><td><code>30</code></td><td>The same limit as in <code>RateLimit</code>.</td></tr>
     <tr><td><code>X-RateLimit-Remaining</code></td><td><code>29</code></td><td>Requests left in that limit.</td></tr>
