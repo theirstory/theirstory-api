@@ -257,6 +257,25 @@
         <li><a href="#publishing">Publishing</a></li>
       </ul>
     </li>
+    <li><a href="#public-search">Public search API</a>
+      <ul>
+        <li><a href="#search-keys">Search keys</a></li>
+        <li><a href="#public-search-endpoint">Search</a></li>
+        <li><a href="#public-search-response">Response</a>
+          <ul>
+            <li><a href="#public-search-story-fields">Story fields</a></li>
+            <li><a href="#public-search-clip-fields">Clip fields</a></li>
+            <li><a href="#public-search-moment-fields">Moment fields</a></li>
+          </ul>
+        </li>
+        <li><a href="#public-search-paging">Paging</a></li>
+        <li><a href="#public-search-errors">Errors</a></li>
+        <li><a href="#public-search-rate-limits">Rate limits</a></li>
+        <li><a href="#public-search-cors">Calling from a browser (CORS)</a></li>
+        <li><a href="#public-search-examples">Examples</a></li>
+        <li><a href="#public-search-privacy">Privacy</a></li>
+      </ul>
+    </li>
     <li><a href="#error-handling">Error handling</a></li>
     <li><a href="#rate-limits">Rate limits</a></li>
     <li><a href="#security">Security considerations</a></li>
@@ -272,6 +291,8 @@
 <h2 id="overview">Overview</h2>
 
 <p>TheirStory provides a web-based interviewing and storytelling platform that helps families and organizations collect and make accessible audiovisual oral histories. This guide details how to interact with the TheirStory HTTP API to authenticate, read user and organization data, and access stories, transcripts, and published media.</p>
+
+<p>To let visitors to your own website search a project's published recordings and clips, use the <a href="#public-search">public search API</a>, which works with a search key instead of a sign-in.</p>
 
 <p>This document covers the read API. Write operations (creating projects, uploading recordings, editing stories) are not yet publicly documented; contact us if you need them.</p>
 
@@ -372,7 +393,7 @@
 
 <h3 id="pagination">Pagination</h3>
 
-<p>Only <a href="#stories"><code>GET /stories</code></a> currently supports pagination, via <code>page</code> and <code>pageSize</code> query parameters. Other list endpoints (<code>/projects</code>, <code>/organization</code>) return all records the caller has access to. If you expect a large number of records, please contact us before integrating so we can advise.</p>
+<p>Only <a href="#stories"><code>GET /stories</code></a> currently supports pagination, via <code>page</code> and <code>pageSize</code> query parameters. (The public search API pages with a cursor instead; see <a href="#public-search-paging">Paging</a>.) Other list endpoints (<code>/projects</code>, <code>/organization</code>) return all records the caller has access to. If you expect a large number of records, please contact us before integrating so we can advise.</p>
 
 <h2 id="api-endpoints">API endpoints</h2>
 
@@ -1084,9 +1105,407 @@ if (!response.ok) {
 
 const { url } = await response.json();</code></pre>
 
+<h2 id="public-search">Public search API</h2>
+
+<p>The public search API lets your own website search one project's published recordings and clips. Visitors to your site can search by meaning and by exact words, and each result links to its public page in TheirStory.</p>
+
+<p>Only content with a public page is searchable: recordings published with a public page, and clips with a public page. Unpublished recordings, unpublished clips and anything outside the key's project never appear in results.</p>
+
+<p>The public search API is separate from the rest of this guide. It uses a <a href="#search-keys">search key</a> instead of a signed-in token, and it has its own <a href="#public-search-errors">error format</a> and <a href="#public-search-rate-limits">rate limits</a>.</p>
+
+<h3 id="search-keys">Search keys</h3>
+
+<p>A search key looks like <code>ts_pk_</code> followed by 33 letters and digits. Each key belongs to one project.</p>
+
+<ul>
+  <li><strong>Creating a key.</strong> Org managers create keys in TheirStory under <strong>Project settings &rarr; Search keys</strong>. The same page shows when each key was last used and how many requests it served today and over the last 30 days.</li>
+  <li><strong>A key is safe to put in a web page.</strong> It is not a secret: it can only search published content in its one project, and it can't read or change anything else. You can call the API straight from browser code without a server of your own in between.</li>
+  <li><strong>Revoking a key.</strong> Revoke a key on the same settings page. Requests with it stop working within about a minute and get <code>403 key_revoked</code>. A revoked key can't be turned back on; create a new one instead. A key also stops working if its project is deleted or its organization is deactivated.</li>
+</ul>
+
+<blockquote class="note">
+  <p>Use a separate key for each website or app, and give it a name that says where it is used. You can then revoke one without affecting the others, and see each one's usage separately.</p>
+</blockquote>
+
+<h3 id="public-search-endpoint">Search</h3>
+
+<div class="endpoint"><span class="method">GET</span>/public/v1/search</div>
+
+<p>The full URL is <code>https://node.theirstory.io/public/v1/search</code>.</p>
+
+<h5>Authentication</h5>
+
+<p>Send the search key in one of two ways:</p>
+
+<ul>
+  <li>the <code>X-API-Key</code> header: <code>X-API-Key: ts_pk_...</code>, or</li>
+  <li>the <code>api_key</code> query parameter: <code>?api_key=ts_pk_...</code></li>
+</ul>
+
+<p>If both are sent, the header is used. No <code>Authorization</code> header, cookie or sign-in is needed.</p>
+
+<h5>Query parameters</h5>
+
+<table>
+  <thead>
+    <tr><th>Parameter</th><th>Required</th><th>Description</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>q</code></td><td>Yes</td><td>What to search for, up to 2,000 characters.</td></tr>
+    <tr><td><code>limit</code></td><td>No</td><td>Results per page, from 1 to 50. Default <code>10</code>. Stories and clips together count toward the limit.</td></tr>
+    <tr><td><code>cursor</code></td><td>No</td><td>The <code>next_cursor</code> from the previous page. See <a href="#public-search-paging">Paging</a>.</td></tr>
+    <tr><td><code>sort</code></td><td>No</td><td><code>relevance</code> (default), <code>date_desc</code> (newest recording first) or <code>date_asc</code> (oldest first). With a date sort, results without a recording date come last.</td></tr>
+    <tr><td><code>folder</code></td><td>No</td><td>Only search recordings in this folder of the project. The folder ID is the part after <code>/folders/</code> in the folder's address in TheirStory.</td></tr>
+    <tr><td><code>speaker</code></td><td>No</td><td>Only return passages spoken by this speaker. Matches a speaker name exactly, ignoring case. Up to 200 characters.</td></tr>
+    <tr><td><code>date_from</code></td><td>No</td><td>Only recordings dated on or after this day, as <code>YYYY-MM-DD</code>.</td></tr>
+    <tr><td><code>date_to</code></td><td>No</td><td>Only recordings dated on or before this day (the whole day included), as <code>YYYY-MM-DD</code>. Must not be before <code>date_from</code>.</td></tr>
+  </tbody>
+</table>
+
+<p>Date filters and date sorting use the recording date. A clip uses the date of the recording it comes from. When you set <code>date_from</code> or <code>date_to</code>, results without a recording date are left out.</p>
+
+<p>There is no search mode to choose. Every request runs one search that understands meaning, so <code>q=moving to a new country</code> also finds passages about emigrating, and that also matches exact words, such as names and places. Parameters the API doesn't recognize are ignored.</p>
+
+<h3 id="public-search-response">Response</h3>
+
+<p>A successful search returns <code>200 OK</code>:</p>
+
+<pre><code>{
+  "status": "ok",
+  "query": "leaving home",
+  "counts": { "stories": 12, "clips": 3, "total": 15 },
+  "results": {
+    "stories": [
+      {
+        "id": "64b7f0c2e1a9d3001f2c8a11",
+        "title": "Interview with Rosa Martinez",
+        "date": "1998-06-14",
+        "public_url": "https://{public-site}/{story-page}",
+        "moments": [
+          {
+            "start": 754.2,
+            "end": 781.9,
+            "snippet": "… the morning we left home my mother packed bread and a photograph of the house …",
+            "speaker": "Rosa Martinez",
+            "url": "https://{public-site}/{story-page}?start-time=754.2&amp;end-time=781.9&amp;search-type=thematic",
+            "score": 0.83
+          }
+        ]
+      }
+    ],
+    "clips": [
+      {
+        "id": "6650c1f2a7d3e40012ab9f31",
+        "title": "Packing for the journey",
+        "story_id": "64b7f0c2e1a9d3001f2c8a11",
+        "public_url": "https://{public-site}/clip/6650c1f2a7d3e40012ab9f31",
+        "moments": [
+          {
+            "start": 12.4,
+            "end": 40.1,
+            "snippet": "… the morning we left home my mother packed bread and a photograph of the house …",
+            "speaker": "Rosa Martinez",
+            "url": "https://{public-site}/clip/6650c1f2a7d3e40012ab9f31",
+            "score": 0.83
+          }
+        ]
+      }
+    ]
+  },
+  "next_cursor": "eyJvIjoxMCwiZiI6IjNmYTJjOWQxYjBlNDc3ODIifQ"
+}</code></pre>
+
+<p><code>{public-site}</code> and <code>{story-page}</code> stand for the public page addresses of your project; use the URLs exactly as returned.</p>
+
+<h4>Top-level fields</h4>
+
+<table>
+  <thead>
+    <tr><th>Field</th><th>Description</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>status</code></td><td>Always <code>"ok"</code> on success.</td></tr>
+    <tr><td><code>query</code></td><td>The search text, as used (leading and trailing spaces removed).</td></tr>
+    <tr><td><code>counts</code></td><td>How many stories, clips and results in total match across all pages, not just this one.</td></tr>
+    <tr><td><code>results.stories</code></td><td>Recordings on this page. See <a href="#public-search-story-fields">Story fields</a>.</td></tr>
+    <tr><td><code>results.clips</code></td><td>Clips on this page. See <a href="#public-search-clip-fields">Clip fields</a>.</td></tr>
+    <tr><td><code>next_cursor</code></td><td>Pass this as <code>cursor</code> to get the next page, or <code>null</code> when there are no more results.</td></tr>
+  </tbody>
+</table>
+
+<p>Each page holds up to <code>limit</code> results, split between <code>results.stories</code> and <code>results.clips</code>. Each list is in the requested sort order. A search with no matches returns empty lists, zero counts and <code>next_cursor: null</code>.</p>
+
+<h4 id="public-search-story-fields">Story fields</h4>
+
+<table>
+  <thead>
+    <tr><th>Field</th><th>Type</th><th>Description</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>id</code></td><td>string</td><td>The recording's ID.</td></tr>
+    <tr><td><code>title</code></td><td>string</td><td>The recording's title.</td></tr>
+    <tr><td><code>date</code></td><td>string or null</td><td>The recording date as <code>YYYY-MM-DD</code>, or <code>null</code> if it has none.</td></tr>
+    <tr><td><code>public_url</code></td><td>string</td><td>The recording's public page.</td></tr>
+    <tr><td><code>moments</code></td><td>array</td><td>The matching passages, best first, up to 5. See <a href="#public-search-moment-fields">Moment fields</a>.</td></tr>
+  </tbody>
+</table>
+
+<h4 id="public-search-clip-fields">Clip fields</h4>
+
+<table>
+  <thead>
+    <tr><th>Field</th><th>Type</th><th>Description</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>id</code></td><td>string</td><td>The clip's ID.</td></tr>
+    <tr><td><code>title</code></td><td>string</td><td>The clip's title.</td></tr>
+    <tr><td><code>story_id</code></td><td>string</td><td>The ID of the recording the clip comes from. That recording may not be published itself, so it may never appear as a story result.</td></tr>
+    <tr><td><code>public_url</code></td><td>string</td><td>The clip's public page.</td></tr>
+    <tr><td><code>moments</code></td><td>array</td><td>The matching passages inside the clip, best first, up to 5. See <a href="#public-search-moment-fields">Moment fields</a>.</td></tr>
+  </tbody>
+</table>
+
+<h4 id="public-search-moment-fields">Moment fields</h4>
+
+<p>A moment is one matching passage.</p>
+
+<table>
+  <thead>
+    <tr><th>Field</th><th>Type</th><th>Description</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>start</code></td><td>number</td><td>Where the passage starts, in seconds. For a story, from the start of the recording; for a clip, from the start of the clip.</td></tr>
+    <tr><td><code>end</code></td><td>number</td><td>Where the passage ends, in seconds, measured the same way as <code>start</code>.</td></tr>
+    <tr><td><code>snippet</code></td><td>string</td><td>Text of the passage from the published transcript, the same text the public page shows. Long passages are shortened around the search words, with <code>…</code> marking cut text. It can be an empty string if the transcript text isn't available.</td></tr>
+    <tr><td><code>speaker</code></td><td>string or null</td><td>Who speaks in the passage, or <code>null</code> if unknown. A passage with several speakers lists them separated by commas.</td></tr>
+    <tr><td><code>url</code></td><td>string</td><td>Where to send a visitor. For a story, it opens the public page at that moment. For a clip, it is the clip's public page, which plays the clip from its start.</td></tr>
+    <tr><td><code>score</code></td><td>number or null</td><td>How well the passage matched. Use it only to compare results within one response: it is not a percentage and is not comparable across searches.</td></tr>
+  </tbody>
+</table>
+
+<blockquote class="note">
+  <p><strong>The same passage can appear twice.</strong> When a matching passage falls inside a published clip, it can be returned both as a moment of the story and as a moment of the clip. If you show stories and clips in one list, you may want to group a clip under its story using <code>story_id</code>.</p>
+</blockquote>
+
+<h3 id="public-search-paging">Paging</h3>
+
+<p>To get the next page, repeat the request with <code>cursor</code> set to the previous response's <code>next_cursor</code>. Pass the cursor back exactly as you received it; don't build or change it. When <code>next_cursor</code> is <code>null</code>, there are no more results.</p>
+
+<p>A cursor works only with the same <code>q</code>, filters (<code>folder</code>, <code>speaker</code>, <code>date_from</code>, <code>date_to</code>) and <code>sort</code> as the request that returned it. Changing any of them returns <code>400 invalid_cursor</code>; start again without a cursor. You may change <code>limit</code> between pages.</p>
+
+<p>Results can shift if content is published or unpublished while a visitor is paging, so a result may occasionally repeat or be skipped across pages.</p>
+
+<h3 id="public-search-errors">Errors</h3>
+
+<p>Errors from the public search API use this shape, which differs from the <a href="#error-handling">rest of the API</a>:</p>
+
+<pre><code>{
+  "status": "error",
+  "error": {
+    "code": "invalid_request",
+    "message": "limit must be an integer between 1 and 50"
+  }
+}</code></pre>
+
+<p>Branch on <code>error.code</code>. The <code>message</code> is for developers and may change; don't show it to visitors as is.</p>
+
+<table>
+  <thead>
+    <tr><th>Status</th><th>Code</th><th>Meaning</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>400</td><td><code>invalid_request</code></td><td>A parameter is missing or not valid: no <code>q</code>, <code>q</code> too long, <code>limit</code> out of range, unknown <code>sort</code>, a date not in <code>YYYY-MM-DD</code> form, or <code>date_from</code> after <code>date_to</code>. The message says which.</td></tr>
+    <tr><td>400</td><td><code>invalid_cursor</code></td><td>The cursor is damaged or belongs to a different search. Start again without a cursor.</td></tr>
+    <tr><td>400</td><td><code>invalid_folder</code></td><td>The folder doesn't exist or isn't part of the key's project.</td></tr>
+    <tr><td>401</td><td><code>invalid_key</code></td><td>No search key was sent, or the key isn't valid.</td></tr>
+    <tr><td>403</td><td><code>key_revoked</code></td><td>The key was revoked, or its project or organization no longer exists or is inactive.</td></tr>
+    <tr><td>404</td><td><code>not_found</code></td><td>The path doesn't exist under <code>/public/v1</code>.</td></tr>
+    <tr><td>429</td><td><code>rate_limited</code></td><td>Too many requests. Wait the number of seconds in the <code>Retry-After</code> header, then try again. See <a href="#public-search-rate-limits">Rate limits</a>.</td></tr>
+    <tr><td>502</td><td><code>search_unavailable</code></td><td>Search is temporarily unavailable. Try again shortly.</td></tr>
+  </tbody>
+</table>
+
+<h3 id="public-search-rate-limits">Rate limits</h3>
+
+<p>Each search key has two limits:</p>
+
+<ul>
+  <li><strong>Per visitor:</strong> 30 requests a minute from each visitor IP address, per key. One busy visitor can't use up your key's daily allowance for everyone else: requests over this limit don't count toward the daily cap.</li>
+  <li><strong>Per key:</strong> a daily cap on all requests with the key, 50,000 by default, reset at midnight UTC. Contact us if your site needs a higher cap.</li>
+</ul>
+
+<p>Every request with a valid key counts, including those that return <code>400</code>. A request over either limit returns <code>429 rate_limited</code> with a <code>Retry-After</code> header. Separately, an address that sends more than 20 requests with invalid keys in a minute gets <code>429 rate_limited</code> until the minute is over.</p>
+
+<p>Responses to requests with a valid key carry these headers, which browser code can read:</p>
+
+<table>
+  <thead>
+    <tr><th>Header</th><th>Example</th><th>Description</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>RateLimit-Policy</code></td><td><code>30;w=60, 50000;w=86400</code></td><td>The key's limits: requests per window, with the window in seconds.</td></tr>
+    <tr><td><code>RateLimit</code></td><td><code>limit=30, remaining=29, reset=42</code></td><td>The limit closest to running out: its size, requests left, and seconds until it resets.</td></tr>
+    <tr><td><code>X-RateLimit-Limit</code></td><td><code>30</code></td><td>The same limit as in <code>RateLimit</code>.</td></tr>
+    <tr><td><code>X-RateLimit-Remaining</code></td><td><code>29</code></td><td>Requests left in that limit.</td></tr>
+    <tr><td><code>Retry-After</code></td><td><code>18</code></td><td>Only on <code>429</code>: seconds to wait before trying again.</td></tr>
+  </tbody>
+</table>
+
+<h3 id="public-search-cors">Calling from a browser (CORS)</h3>
+
+<p>The search endpoint can be called from any website: responses allow every origin. Only <code>GET</code> requests are accepted, and no cookies or credentials are sent or needed.</p>
+
+<p>Sending the key in the <code>X-API-Key</code> header makes the browser send a preflight <code>OPTIONS</code> request first (cached for 10 minutes). Sending it as the <code>api_key</code> query parameter avoids the preflight.</p>
+
+<h3 id="public-search-examples">Examples</h3>
+
+<h4>curl</h4>
+
+<pre><code>curl -H "X-API-Key: ts_pk_YOUR_KEY" \
+  "https://node.theirstory.io/public/v1/search?q=leaving%20home&amp;limit=5"</code></pre>
+
+<p>With filters and the key in the query string:</p>
+
+<pre><code>curl "https://node.theirstory.io/public/v1/search?api_key=ts_pk_YOUR_KEY&amp;q=harvest&amp;sort=date_asc&amp;date_from=1950-01-01&amp;date_to=1979-12-31"</code></pre>
+
+<h4>Browser <code>fetch</code></h4>
+
+<pre><code>const SEARCH_KEY = 'ts_pk_YOUR_KEY';
+
+async function search(q, cursor) {
+  const params = new URLSearchParams({ q, limit: '10' });
+  if (cursor) params.set('cursor', cursor);
+
+  const response = await fetch(
+    `https://node.theirstory.io/public/v1/search?${params}`,
+    { headers: { 'X-API-Key': SEARCH_KEY } }
+  );
+  const body = await response.json();
+
+  if (body.status === 'error') {
+    if (body.error.code === 'rate_limited') {
+      const wait = Number(response.headers.get('Retry-After') || 1);
+      throw new Error(`Too many searches; try again in ${wait} seconds.`);
+    }
+    throw new Error(body.error.code);
+  }
+  return body; // { counts, results: { stories, clips }, next_cursor, ... }
+}</code></pre>
+
+<h4>Search box in plain HTML and JavaScript</h4>
+
+<p>A complete page with a search box, results that link to the public pages, and a "More results" button. Replace <code>ts_pk_YOUR_KEY</code> with your key.</p>
+
+<pre><code>&lt;!DOCTYPE html&gt;
+&lt;html lang="en"&gt;
+&lt;head&gt;
+  &lt;meta charset="UTF-8"&gt;
+  &lt;title&gt;Search our collection&lt;/title&gt;
+  &lt;style&gt;
+    body { font-family: sans-serif; max-width: 720px; margin: 2em auto; }
+    .result { margin: 1em 0; }
+    .moment { margin: 0.25em 0 0.25em 1em; color: #444; }
+  &lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+  &lt;form id="search-form"&gt;
+    &lt;input id="q" type="search" placeholder="Search the collection" required&gt;
+    &lt;button type="submit"&gt;Search&lt;/button&gt;
+  &lt;/form&gt;
+  &lt;p id="summary"&gt;&lt;/p&gt;
+  &lt;div id="results"&gt;&lt;/div&gt;
+  &lt;button id="more" hidden&gt;More results&lt;/button&gt;
+
+  &lt;script&gt;
+    const SEARCH_KEY = 'ts_pk_YOUR_KEY';
+    const ENDPOINT = 'https://node.theirstory.io/public/v1/search';
+
+    const form = document.getElementById('search-form');
+    const input = document.getElementById('q');
+    const summary = document.getElementById('summary');
+    const resultsEl = document.getElementById('results');
+    const moreButton = document.getElementById('more');
+
+    let currentQuery = '';
+    let nextCursor = null;
+
+    function formatTime(seconds) {
+      const m = Math.floor(seconds / 60);
+      const s = Math.floor(seconds % 60);
+      return `${m}:${String(s).padStart(2, '0')}`;
+    }
+
+    // Uses textContent and DOM nodes, never innerHTML, so result text can't inject markup.
+    function renderResult(item, kind) {
+      const div = document.createElement('div');
+      div.className = 'result';
+
+      const link = document.createElement('a');
+      link.href = item.public_url;
+      link.textContent = `${item.title || 'Untitled'} (${kind})`;
+      div.appendChild(link);
+
+      for (const moment of item.moments) {
+        const p = document.createElement('p');
+        p.className = 'moment';
+        const at = document.createElement('a');
+        at.href = moment.url;
+        at.textContent = formatTime(moment.start);
+        p.appendChild(at);
+        const speaker = moment.speaker ? ` ${moment.speaker}:` : '';
+        p.appendChild(document.createTextNode(`${speaker} ${moment.snippet}`));
+        div.appendChild(p);
+      }
+      resultsEl.appendChild(div);
+    }
+
+    async function runSearch(cursor) {
+      const params = new URLSearchParams({ q: currentQuery, limit: '10' });
+      if (cursor) params.set('cursor', cursor);
+
+      const response = await fetch(`${ENDPOINT}?${params}`, {
+        headers: { 'X-API-Key': SEARCH_KEY },
+      });
+      const body = await response.json();
+
+      if (body.status === 'error') {
+        summary.textContent = body.error.code === 'rate_limited'
+          ? 'Too many searches. Please wait a moment and try again.'
+          : 'Search is not available right now.';
+        moreButton.hidden = true;
+        return;
+      }
+
+      const { stories, clips, total } = body.counts;
+      summary.textContent = `${total} results (${stories} recordings, ${clips} clips)`;
+      body.results.stories.forEach((s) =&gt; renderResult(s, 'recording'));
+      body.results.clips.forEach((c) =&gt; renderResult(c, 'clip'));
+
+      nextCursor = body.next_cursor;
+      moreButton.hidden = nextCursor === null;
+    }
+
+    form.addEventListener('submit', (event) =&gt; {
+      event.preventDefault();
+      currentQuery = input.value.trim();
+      resultsEl.replaceChildren();
+      runSearch(null).catch(() =&gt; { summary.textContent = 'Search failed.'; });
+    });
+
+    moreButton.addEventListener('click', () =&gt; {
+      runSearch(nextCursor).catch(() =&gt; { summary.textContent = 'Search failed.'; });
+    });
+  &lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;</code></pre>
+
+<h3 id="public-search-privacy">Privacy</h3>
+
+<p>We don't store the text of searches. Search text and search keys are kept out of our request logs. For each key we keep only request counts (per day, and when the key was last used). To enforce the per-visitor limit we use a one-way hash of the visitor's IP address, kept for about two minutes; we don't store the IP address itself.</p>
+
 <h2 id="error-handling">Error handling</h2>
 
-<p>The API uses standard HTTP status codes. Error responses are JSON objects of the shape:</p>
+<p>The API uses standard HTTP status codes. Error responses are JSON objects of the shape below. The public search API uses a different shape; see <a href="#public-search-errors">its errors</a>.</p>
 
 <pre><code>{
   "error": "short_error_code",
@@ -1111,11 +1530,14 @@ const { url } = await response.json();</code></pre>
 
 <p>The API enforces per-token rate limits. Exceeding the limit returns <code>429 Too Many Requests</code>. We do not currently publish specific limits; design your integration to back off on <code>429</code> and retry after a delay of at least 1 second, doubling on repeated failures. Contact us if your integration needs sustained high throughput.</p>
 
+<p>The public search API has its own published limits and rate limit headers; see <a href="#public-search-rate-limits">Public search rate limits</a>.</p>
+
 <h2 id="security">Security considerations</h2>
 
 <ul>
   <li><strong>Authorization header format is non-standard on this API.</strong> See <a href="#auth-header">Authorization header format</a>. This is the most common cause of <code>403</code> errors for new integrators.</li>
   <li><strong>Don't put tokens where untrusted JavaScript can read them.</strong> Any script on a page where you've stored a token in <code>localStorage</code> or <code>sessionStorage</code> can read and exfiltrate it. For browser integrations, prefer the BFF pattern (your server holds the TheirStory token; your browser talks to your server) and treat <code>localStorage</code> storage as an explicit convenience tradeoff. See <a href="#token-storage">Token storage in browser clients</a>.</li>
+  <li><strong>Search keys are public; tokens are not.</strong> A <a href="#search-keys">search key</a> (<code>ts_pk_...</code>) can only search one project's published content, so it is safe in a web page. Never put a signed-in token in a web page in its place.</li>
   <li><strong>Use HTTPS for all requests.</strong> The API only accepts HTTPS connections.</li>
   <li><strong>Invitation codes are credentials.</strong> <code>view_only_code</code>, <code>member_code</code>, and <code>project_manager_code</code> grant project access; don't leak them in logs, analytics, or public URLs.</li>
   <li><strong>Signed asset URLs expire.</strong> <code>videoURL</code> and similar signed URLs in responses are short-lived. Don't cache them and don't share them; re-fetch the parent resource to get a fresh URL.</li>
