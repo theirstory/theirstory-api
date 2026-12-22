@@ -266,6 +266,7 @@
             <li><a href="#public-search-story-fields">Story fields</a></li>
             <li><a href="#public-search-clip-fields">Clip fields</a></li>
             <li><a href="#public-search-moment-fields">Moment fields</a></li>
+            <li><a href="#public-search-matched-by">How a result matched</a></li>
           </ul>
         </li>
         <li><a href="#public-search-paging">Paging</a></li>
@@ -1107,7 +1108,7 @@ const { url } = await response.json();</code></pre>
 
 <h2 id="public-search">Public search API</h2>
 
-<p>The public search API lets your own website search one project's published recordings and clips. Visitors to your site can search by meaning and by exact words, and each result links to its public page in TheirStory.</p>
+<p>The public search API lets your own website search one project's published recordings and clips. Each search looks for both the meaning and the words of what a visitor types. Every result links to its public page in TheirStory and says <a href="#public-search-matched-by">how it matched</a>.</p>
 
 <p>Only content with a public page is searchable: recordings published with a public page, and clips with a public page. Unpublished recordings, unpublished clips and anything outside the key's project never appear in results.</p>
 
@@ -1164,7 +1165,7 @@ const { url } = await response.json();</code></pre>
 
 <p>Date filters and date sorting use the recording date. A clip uses the date of the recording it comes from. When you set <code>date_from</code> or <code>date_to</code>, results without a recording date are left out.</p>
 
-<p>There is no search mode to choose. Every request runs one search that understands meaning, so <code>q=moving to a new country</code> also finds passages about emigrating, and that also matches exact words, such as names and places. Parameters the API doesn't recognize are ignored.</p>
+<p>There is no search mode to choose. Every request runs one search that understands meaning, so <code>q=moving to a new country</code> also finds passages about emigrating, and that also matches the words themselves, such as names and places. The results come back as one list, and <a href="#public-search-matched-by"><code>matched_by</code></a> on each one says whether it matched by words, by meaning or both. Parameters the API doesn't recognize are ignored.</p>
 
 <h3 id="public-search-response">Response</h3>
 
@@ -1181,6 +1182,7 @@ const { url } = await response.json();</code></pre>
         "title": "Interview with Rosa Martinez",
         "date": "1998-06-14",
         "public_url": "https://{public-site}/{story-page}",
+        "matched_by": ["keyword", "semantic"],
         "moments": [
           {
             "start": 754.2,
@@ -1188,7 +1190,17 @@ const { url } = await response.json();</code></pre>
             "snippet": "… the morning we left home my mother packed bread and a photograph of the house …",
             "speaker": "Rosa Martinez",
             "url": "https://{public-site}/{story-page}?start-time=754.2&amp;end-time=781.9&amp;search-type=thematic",
-            "score": 0.83
+            "score": 0.83,
+            "matched_by": ["keyword", "semantic"]
+          },
+          {
+            "start": 1130.5,
+            "end": 1158.2,
+            "snippet": "… we took the boat with two suitcases, and I never saw our village again …",
+            "speaker": "Rosa Martinez",
+            "url": "https://{public-site}/{story-page}?start-time=1130.5&amp;end-time=1158.2&amp;search-type=thematic",
+            "score": 0.71,
+            "matched_by": ["semantic"]
           }
         ]
       }
@@ -1196,17 +1208,19 @@ const { url } = await response.json();</code></pre>
     "clips": [
       {
         "id": "6650c1f2a7d3e40012ab9f31",
-        "title": "Packing for the journey",
+        "title": "Leaving home by boat",
         "story_id": "64b7f0c2e1a9d3001f2c8a11",
         "public_url": "https://{public-site}/clip/6650c1f2a7d3e40012ab9f31",
+        "matched_by": ["keyword", "semantic"],
         "moments": [
           {
             "start": 12.4,
             "end": 40.1,
-            "snippet": "… the morning we left home my mother packed bread and a photograph of the house …",
+            "snippet": "… we took the boat with two suitcases, and I never saw our village again …",
             "speaker": "Rosa Martinez",
             "url": "https://{public-site}/clip/6650c1f2a7d3e40012ab9f31",
-            "score": 0.83
+            "score": 0.71,
+            "matched_by": ["semantic"]
           }
         ]
       }
@@ -1246,7 +1260,8 @@ const { url } = await response.json();</code></pre>
     <tr><td><code>title</code></td><td>string</td><td>The recording's title.</td></tr>
     <tr><td><code>date</code></td><td>string or null</td><td>The recording date as <code>YYYY-MM-DD</code>, or <code>null</code> if it has none.</td></tr>
     <tr><td><code>public_url</code></td><td>string</td><td>The recording's public page.</td></tr>
-    <tr><td><code>moments</code></td><td>array</td><td>The matching passages, best first, up to 5. See <a href="#public-search-moment-fields">Moment fields</a>.</td></tr>
+    <tr><td><code>matched_by</code></td><td>array of strings</td><td>How the recording matched: <code>"keyword"</code>, <code>"semantic"</code>, both or neither. See <a href="#public-search-matched-by">How a result matched</a>.</td></tr>
+    <tr><td><code>moments</code></td><td>array</td><td>The most relevant passages, best first, up to 5. See <a href="#public-search-moment-fields">Moment fields</a>.</td></tr>
   </tbody>
 </table>
 
@@ -1261,13 +1276,14 @@ const { url } = await response.json();</code></pre>
     <tr><td><code>title</code></td><td>string</td><td>The clip's title.</td></tr>
     <tr><td><code>story_id</code></td><td>string</td><td>The ID of the recording the clip comes from. That recording may not be published itself, so it may never appear as a story result.</td></tr>
     <tr><td><code>public_url</code></td><td>string</td><td>The clip's public page.</td></tr>
-    <tr><td><code>moments</code></td><td>array</td><td>The matching passages inside the clip, best first, up to 5. See <a href="#public-search-moment-fields">Moment fields</a>.</td></tr>
+    <tr><td><code>matched_by</code></td><td>array of strings</td><td>How the clip matched: <code>"keyword"</code>, <code>"semantic"</code>, both or neither. See <a href="#public-search-matched-by">How a result matched</a>.</td></tr>
+    <tr><td><code>moments</code></td><td>array</td><td>The most relevant passages inside the clip, best first, up to 5. See <a href="#public-search-moment-fields">Moment fields</a>.</td></tr>
   </tbody>
 </table>
 
 <h4 id="public-search-moment-fields">Moment fields</h4>
 
-<p>A moment is one matching passage.</p>
+<p>A moment is one passage from a recording or clip.</p>
 
 <table>
   <thead>
@@ -1280,12 +1296,31 @@ const { url } = await response.json();</code></pre>
     <tr><td><code>speaker</code></td><td>string or null</td><td>Who speaks in the passage, or <code>null</code> if unknown. A passage with several speakers lists them separated by commas.</td></tr>
     <tr><td><code>url</code></td><td>string</td><td>Where to send a visitor. For a story, it opens the public page at that moment. For a clip, it is the clip's public page, which plays the clip from its start.</td></tr>
     <tr><td><code>score</code></td><td>number or null</td><td>How well the passage matched. Use it only to compare results within one response: it is not a percentage and is not comparable across searches.</td></tr>
+    <tr><td><code>matched_by</code></td><td>array of strings</td><td>How the passage matched: <code>"keyword"</code>, <code>"semantic"</code>, both or neither. See <a href="#public-search-matched-by">How a result matched</a>.</td></tr>
   </tbody>
 </table>
 
 <blockquote class="note">
   <p><strong>The same passage can appear twice.</strong> When a matching passage falls inside a published clip, it can be returned both as a moment of the story and as a moment of the clip. If you show stories and clips in one list, you may want to group a clip under its story using <code>story_id</code>.</p>
 </blockquote>
+
+<h4 id="public-search-matched-by">How a result matched</h4>
+
+<p>Every story, clip and moment has a <code>matched_by</code> array. It holds <code>"keyword"</code>, <code>"semantic"</code> or both, always in that order, or it is empty.</p>
+
+<p>On a moment:</p>
+
+<ul>
+  <li><code>"keyword"</code>: the passage matches the words of the search, and at least one of those words appears in its published text or its speaker name. A passage needs at least half of the search's meaningful words, not all of them, so this is not an exact phrase match. Common words such as "the" and "of" are ignored. Words match as typed, ignoring case, so "leaving" doesn't match "left" or "leave".</li>
+  <li><code>"semantic"</code>: the passage is close in meaning to the search.</li>
+  <li>Empty: the passage is included because another passage in the same recording is relevant.</li>
+</ul>
+
+<p>On a story or clip, <code>matched_by</code> combines the labels of all its matching moments, including any beyond the 5 returned. It can also include <code>"keyword"</code> because of words in the title, even when none of the returned moments do, like the clip in the example above.</p>
+
+<p>Use it to show visitors why something came up. For example, put a "Word match" badge on moments that include <code>"keyword"</code> and a "Related" badge on those with only <code>"semantic"</code>, or group the results you have loaded the same way.</p>
+
+<p><code>matched_by</code> only describes results. It doesn't affect which results come back, their order, the counts or paging, and there is no request parameter for it.</p>
 
 <h3 id="public-search-paging">Paging</h3>
 
@@ -1394,7 +1429,7 @@ async function search(q, cursor) {
 
 <h4>Search box in plain HTML and JavaScript</h4>
 
-<p>A complete page with a search box, results that link to the public pages, and a "More results" button. Replace <code>ts_pk_YOUR_KEY</code> with your key.</p>
+<p>A complete page with a search box, results that link to the public pages, a badge showing how each moment matched, and a "More results" button. Replace <code>ts_pk_YOUR_KEY</code> with your key.</p>
 
 <pre><code>&lt;!DOCTYPE html&gt;
 &lt;html lang="en"&gt;
@@ -1405,6 +1440,7 @@ async function search(q, cursor) {
     body { font-family: sans-serif; max-width: 720px; margin: 2em auto; }
     .result { margin: 1em 0; }
     .moment { margin: 0.25em 0 0.25em 1em; color: #444; }
+    .badge { margin-left: 0.5em; padding: 0 0.4em; border: 1px solid #999; border-radius: 4px; font-size: 0.8em; }
   &lt;/style&gt;
 &lt;/head&gt;
 &lt;body&gt;
@@ -1435,6 +1471,12 @@ async function search(q, cursor) {
       return `${m}:${String(s).padStart(2, '0')}`;
     }
 
+    function badgeText(matchedBy) {
+      if (matchedBy.includes('keyword')) return 'Word match';
+      if (matchedBy.includes('semantic')) return 'Related';
+      return '';
+    }
+
     // Uses textContent and DOM nodes, never innerHTML, so result text can't inject markup.
     function renderResult(item, kind) {
       const div = document.createElement('div');
@@ -1454,6 +1496,13 @@ async function search(q, cursor) {
         p.appendChild(at);
         const speaker = moment.speaker ? ` ${moment.speaker}:` : '';
         p.appendChild(document.createTextNode(`${speaker} ${moment.snippet}`));
+        const label = badgeText(moment.matched_by);
+        if (label) {
+          const badge = document.createElement('span');
+          badge.className = 'badge';
+          badge.textContent = label;
+          p.appendChild(badge);
+        }
         div.appendChild(p);
       }
       resultsEl.appendChild(div);
