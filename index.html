@@ -1260,7 +1260,7 @@ const { url } = await response.json();</code></pre>
     <tr><td><code>title</code></td><td>string</td><td>The recording's title.</td></tr>
     <tr><td><code>date</code></td><td>string or null</td><td>The recording date as <code>YYYY-MM-DD</code>, or <code>null</code> if it has none.</td></tr>
     <tr><td><code>public_url</code></td><td>string</td><td>The recording's public page.</td></tr>
-    <tr><td><code>matched_by</code></td><td>array of strings</td><td>How the recording matched: <code>"keyword"</code>, <code>"semantic"</code>, both or neither. See <a href="#public-search-matched-by">How a result matched</a>.</td></tr>
+    <tr><td><code>matched_by</code></td><td>array of strings</td><td>How the recording matched: <code>"keyword"</code>, <code>"semantic"</code> or both. See <a href="#public-search-matched-by">How a result matched</a>.</td></tr>
     <tr><td><code>moments</code></td><td>array</td><td>The most relevant passages, best first, up to 5. See <a href="#public-search-moment-fields">Moment fields</a>.</td></tr>
   </tbody>
 </table>
@@ -1276,7 +1276,7 @@ const { url } = await response.json();</code></pre>
     <tr><td><code>title</code></td><td>string</td><td>The clip's title.</td></tr>
     <tr><td><code>story_id</code></td><td>string</td><td>The ID of the recording the clip comes from. That recording may not be published itself, so it may never appear as a story result.</td></tr>
     <tr><td><code>public_url</code></td><td>string</td><td>The clip's public page.</td></tr>
-    <tr><td><code>matched_by</code></td><td>array of strings</td><td>How the clip matched: <code>"keyword"</code>, <code>"semantic"</code>, both or neither. See <a href="#public-search-matched-by">How a result matched</a>.</td></tr>
+    <tr><td><code>matched_by</code></td><td>array of strings</td><td>How the clip matched: <code>"keyword"</code>, <code>"semantic"</code> or both. See <a href="#public-search-matched-by">How a result matched</a>.</td></tr>
     <tr><td><code>moments</code></td><td>array</td><td>The most relevant passages inside the clip, best first, up to 5. See <a href="#public-search-moment-fields">Moment fields</a>.</td></tr>
   </tbody>
 </table>
@@ -1316,11 +1316,11 @@ const { url } = await response.json();</code></pre>
   <li>Empty: the passage is included because another passage in the same recording is relevant.</li>
 </ul>
 
-<p>On a story or clip, <code>matched_by</code> combines the labels of all its matching moments, including any beyond the 5 returned. It can also include <code>"keyword"</code> because of words in the title, even when none of the returned moments do, like the clip in the example above.</p>
+<p>On a story or clip, <code>matched_by</code> combines the labels of all its matching moments, including any beyond the 5 returned. It can also include <code>"keyword"</code> because of words in the title or, for a story, in its published chapter titles, even when none of the returned moments do, like the clip in the example above. It is empty only in the rare case where the published text couldn't be checked.</p>
 
 <p>Use it to show visitors why something came up. For example, put a "Word match" badge on moments that include <code>"keyword"</code> and a "Related" badge on those with only <code>"semantic"</code>, or group the results you have loaded the same way.</p>
 
-<p><code>matched_by</code> only describes results. It doesn't affect which results come back, their order, the counts or paging, and there is no request parameter for it.</p>
+<p>A story or clip is returned only when what is published matches the search. If only an unpublished part of a recording matches, its clips are left out of the results and the counts. <code>matched_by</code> doesn't affect the order of results, and there is no request parameter for it.</p>
 
 <h3 id="public-search-paging">Paging</h3>
 
